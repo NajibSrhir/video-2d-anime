@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>__TITLE__</title>
+<style>
+  html,body{margin:0;height:100%;background:#000;overflow:hidden;font:14px/1.4 -apple-system,Helvetica,Arial,sans-serif;color:#ddd}
+  #stage{position:fixed;inset:0;margin:auto;aspect-ratio:16/9;max-width:100vw;max-height:100vh;width:min(100vw,177.78vh)}
+  canvas{width:100%;height:100%;display:block;cursor:pointer}
+  #credit{position:absolute;left:0;right:0;bottom:7.6%;text-align:center;font-family:"Bradley Hand","Noteworthy","Chalkduster",cursive;font-weight:bold;color:#22222a;opacity:0;pointer-events:none;white-space:pre}
+  #ui{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:rgba(0,0,0,.72);text-align:center}
+  #ui b{font-size:20px;color:#fff;font-weight:600}
+  #bar{width:min(60%,420px);height:4px;background:#333;border-radius:2px;overflow:hidden}
+  #bar i{display:block;height:100%;width:0;background:#e33}
+  #go{display:none;padding:10px 26px;border:1px solid #888;border-radius:22px;background:none;color:#fff;font-size:16px;cursor:pointer}
+  #hint{position:absolute;left:10px;bottom:8px;font-size:11px;color:#888;opacity:.0;transition:opacity .3s}
+  #stage:hover #hint{opacity:.9}
+  #err{position:fixed;inset:0;margin:0;padding:16px;color:#ffb4b4;background:#000;font:12px/1.4 ui-monospace,Menlo,monospace;white-space:pre-wrap;display:none;overflow:auto}
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="c"></canvas>
+  <div id="credit"></div>
+  <div id="ui"><b>__TITLE__</b><span id="msg">compiling shaders</span><div id="bar"><i></i></div><button id="go">play</button></div>
+  <div id="hint">click: pause · ← →: 5 s · 1 2 3: quality · f: fullscreen</div>
+</div>
+<audio id="song" preload="auto" src="__AUDIO__"></audio>
+<pre id="err"></pre>
+<!--__BLOBS__-->
+<script>
+"use strict";
+// One file, no pictures: every frame is drawn live by fragment shaders that paint polygon numbers (uData).
+const PARTS = /*__PARTS__*/[];
+const FILM = /*__FILM__*/{};
+const TOTAL = FILM.total, FPS24 = 24, CREDIT = FILM.credit || null;
+const qs = new URLSearchParams(location.search);
+const RENDER = qs.has('w');                       // ?w=1920&h=1080 : fixed size, frames driven by __setFrame
+const $ = id => document.getElementById(id);
+const canvas = $('c'), song = $('song');
+const gl = canvas.getContext('webgl2', {antialias:false, alpha:false, preserveDrawingBuffer:true});
+function fail(msg){ const e=$('err'); e.textContent=msg; e.style.display='block'; window.__ERR=msg; window.__READY=true; }
+if(!gl){ fail('WebGL2 is not available in this browser.'); }
+else (async () => {
+  const par = gl.getExtension('KHR_parallel_shader_compile');
+  const vsSrc = '#version 300 es\nvoid main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(2.0*p-1.0,0.0,1.0);}';
+  const head = '#version 300 es\nprecision highp float;\nprecision highp int;\nuniform vec3 iResolution;\nuniform float iTime;\nuniform int iFrame;\nuniform sampler2D uData;\nuniform sampler2D uDist;\nout vec4 outColor;\n';
+  const tail = '\nvoid main(){ mainImage(outColor, gl_FragCoord.xy); }\n';
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const vs = gl.createShader(gl.VERTEX_SHADER); gl.shaderSource(vs, vsSrc); gl.compileShader(vs);
+  function start(fs){
+    const s = gl.createShader(gl.FRAGMENT_SHADER); gl.shaderSource(s, head + fs + tail); gl.compileShader(s);
+    const p = gl.createProgram(); gl.attachShader(p, vs); gl.attachShader(p, s); gl.linkProgram(p);
+    return {p, s};
+  }
+  async function finish(o, what){
+    if(par) while(!gl.getProgramParameter(o.p, par.COMPLETION_STATUS_KHR)) await sleep(8);
+    if(!gl.getProgramParameter(o.p, gl.LINK_STATUS)) throw new Error(what + ': ' + (gl.getShaderInfoLog(o.s) || gl.getProgramInfoLog(o.p)));
+    const u = n => gl.getUniformLocation(o.p, n);
+    return {p:o.p, res:u('iResolution'), time:u('iTime'), frame:u('iFrame'), data:u('uData'), dist:u('uDist')};
+  }
+  gl.bindVertexArray(gl.createVertexArray());
+  const fbo = gl.createFramebuffer();
+  const warmTex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, warmTex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 16, 16, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+
+  // ---- programs: compile all up front (in parallel where the browser can), a few at a time ----
+  const S = PARTS.map(() => ({shot:null, dist:null, dataTex:null, distTex:null, busy:false}));
+  async function compile(k){
+    if(S[k].shot || PARTS[k].blank) return;
+    const src = JSON.parse($('g' + k).textContent);
+    const a = start(src.shot), b = start(src.dist);
+    S[k].shot = await finish(a, PARTS[k].id); S[k].dist = await finish(b, PARTS[k].id + ' (distance pass)');
+  }
+  // ---- textures: geometry and the silhouette distance buffer, made shortly before a part plays ----
+  async function textures(k){
+    const st = S[k]; if(st.distTex || st.busy) return;
+    if(PARTS[k].blank){ st.distTex = st.dataTex = true; return; }
+    st.busy = true;
+    try {
+      await compile(k);
+      const P = PARTS[k];
+      const bin = Uint8Array.from(atob($('d' + k).textContent), c => c.charCodeAt(0));
+      const buf = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+      const dt = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, dt);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, P.dw, P.dh, 0, gl.RGBA, gl.FLOAT, new Float32Array(buf));
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      const xt = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, xt);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, P.w, P.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, xt, 0);
+      gl.viewport(0, 0, P.w, P.h);
+      gl.useProgram(st.dist.p); gl.uniform3f(st.dist.res, P.w, P.h, 1);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, dt); gl.uniform1i(st.dist.data, 0);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      // warm the shot program so its first real frame does not stall
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, warmTex, 0);
+      st.dataTex = dt; st.distTex = xt;
+      paint(k, 0, 0, 16, 16);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    } finally { st.busy = false; }
+  }
+  function release(k){ const st = S[k]; if(!st.distTex || st.busy || PARTS[k].blank) return; gl.deleteTexture(st.dataTex); gl.deleteTexture(st.distTex); st.dataTex = st.distTex = null; }
+  function paint(k, lf, seed, w, h){
+    const st = S[k];
+    gl.viewport(0, 0, w, h);
+    gl.useProgram(st.shot.p);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, st.dataTex); gl.uniform1i(st.shot.data, 0);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, st.distTex); gl.uniform1i(st.shot.dist, 1);
+    gl.uniform3f(st.shot.res, w, h, 1);
+    gl.uniform1f(st.shot.time, lf / FPS24); gl.uniform1i(st.shot.frame, seed);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+  const partAt = f => { let k = 0; for(let i = 0; i < PARTS.length; i++) if(f >= PARTS[i].start) k = i; return k; };
+  // the hand-lettered credit over the last shot
+  const credit = $('credit'); if(CREDIT) credit.textContent = CREDIT.text;
+  function setCredit(f){
+    if(!CREDIT) return;
+    const i = (f - CREDIT.start) * 1.25, n = CREDIT.frames * 1.25;
+    const k = (i < CREDIT.from || i >= n) ? 0 : Math.min(1, (i - CREDIT.from) / 12) * Math.min(1, Math.max(0, (n - 5 - i) / 18)) * 0.85;
+    credit.style.opacity = k.toFixed(3); credit.style.fontSize = (canvas.clientHeight * 34 / 1080) + 'px';
+  }
+  let cap = RENDER ? 0 : 1280;
+  function resize(){
+    let w, h;
+    if(RENDER){ w = +qs.get('w'); h = +qs.get('h') || Math.round(w * 9 / 16); $('stage').style.cssText = `width:${w}px;height:${h}px;max-width:none;max-height:none;margin:0;inset:0 auto auto 0`; }
+    else { const cw = canvas.clientWidth * devicePixelRatio; w = Math.round(Math.min(cw, cap)); h = Math.round(w * 9 / 16); }
+    if(canvas.width !== w || canvas.height !== h){ canvas.width = w; canvas.height = h; }
+  }
+  addEventListener('resize', resize); resize();
+  function drawAt(f, seed){
+    f = Math.max(0, Math.min(TOTAL - 0.01, f));
+    const k = partAt(f);
+    if(!S[k].distTex) return false;
+    if(PARTS[k].blank){ gl.viewport(0, 0, canvas.width, canvas.height); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); setCredit(f); return true; }
+    paint(k, f - PARTS[k].start, seed, canvas.width, canvas.height);
+    setCredit(f);
+    return true;
+  }
+
+  try {
+    if(RENDER){
+      // headless check: draw any film frame on demand (f in 24 fps frame units)
+      $('ui').style.display = 'none';
+      window.__FRAMES = TOTAL;
+      window.__setFrame = async (f, seed) => { const k = partAt(f); await textures(k); for(let i = 0; i < PARTS.length; i++) if(Math.abs(i - k) > 1) release(i); drawAt(f, seed === undefined ? Math.floor(f * 1.25) : seed); gl.finish(); return true; };
+      window.__READY = true;
+      return;
+    }
+    // compile everything, six at a time, with a progress bar
+    let done = 0, next = 0;
+    const bar = $('bar').firstChild, msg = $('msg');
+    await Promise.all(Array.from({length: 6}, async () => { while(next < PARTS.length){ const k = next++; await compile(k); done++; bar.style.width = (100 * done / PARTS.length) + '%'; msg.textContent = `compiling shaders ${done} / ${PARTS.length}`; } }));
+    msg.textContent = 'preparing the first shots';
+    for(let k = 0; k < Math.min(4, PARTS.length); k++) await textures(k);
+    msg.textContent = Math.round(TOTAL / FPS24) + ' seconds, drawn live by fragment shaders'; $('bar').style.display = 'none'; $('go').style.display = 'block';
+    drawAt(0, 0);
+    // look-ahead: keep the parts of the next 10 seconds ready, drop the ones behind
+    let pumping = false;
+    async function pump(f){
+      if(pumping) return; pumping = true;
+      try {
+        const k0 = partAt(f);
+        for(let i = 0; i < PARTS.length; i++) if(i < k0 - 1 || PARTS[i].start > f + 16 * FPS24) release(i);
+        for(let i = k0; i < PARTS.length && PARTS[i].start < f + 10 * FPS24; i++) if(!S[i].distTex){ await textures(i); break; }
+      } finally { pumping = false; }
+    }
+    let ended = false;
+    if(!FILM.audio){                                   // no song: a silent clock stands in for the audio element
+      let t0 = 0, at = 0, run = false;
+      Object.defineProperty(song, 'currentTime', {get: () => run ? at + (performance.now() - t0) / 1000 : at, set: v => { at = v; t0 = performance.now(); }});
+      Object.defineProperty(song, 'paused', {get: () => !run});
+      song.play = () => { t0 = performance.now(); run = true; }; song.pause = () => { at = song.currentTime; run = false; };
+    }
+    const clock = () => song.currentTime;
+    const play = () => { $('ui').style.display = 'none'; if(ended){ song.currentTime = 0; ended = false; } song.play(); };
+    $('go').onclick = play;
+    canvas.onclick = () => { song.paused ? play() : song.pause(); };
+    addEventListener('keydown', e => {
+      if(e.key === 'ArrowRight') song.currentTime = Math.min(song.currentTime + 5, TOTAL / FPS24 - 0.5);
+      else if(e.key === 'ArrowLeft') song.currentTime = Math.max(song.currentTime - 5, 0);
+      else if(e.key === ' ') { e.preventDefault(); canvas.onclick(); }
+      else if(e.key === '1') { cap = 960; resize(); } else if(e.key === '2') { cap = 1280; resize(); } else if(e.key === '3') { cap = 1920; resize(); }
+      else if(e.key === 'f') { document.fullscreenElement ? document.exitFullscreen() : $('stage').requestFullscreen(); }
+    });
+    (function loop(){
+      const t = clock(), f = t * FPS24;
+      if(f >= TOTAL - 0.5 && !song.paused){ song.pause(); ended = true; $('ui').style.display = 'flex'; $('go').textContent = 'play again'; }
+      resize();
+      drawAt(f, Math.floor(t * 30));
+      pump(f);
+      requestAnimationFrame(loop);
+    })();
+    window.__READY = true;
+  } catch(err){ fail('Shader error:\n' + err.message); }
+})();
+</script>
+</body>
+</html>

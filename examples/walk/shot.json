@@ -1,0 +1,15 @@
+{"image": "ref/gen/b2.png", "frames": 72,
+ "layers": [
+  {"name": "bg", "k": 32, "eps": 0.55, "min_area": 2, "merge": 7, "inpaint": true},
+  {"name": "shadow", "mask": "masks/holes.png", "k": 4, "eps": 1.0, "min_area": 8, "dist": true},
+  {"name": "nlegf", "mask": "masks/nob_legF.png", "k": 24, "eps": 0.3, "min_area": 0.6, "merge": 8, "under": {"left": 46}, "palette": "left"},
+  {"name": "left", "mask": "masks/n_body.png", "k": 24, "eps": 0.3, "min_area": 0.6, "merge": 8, "under": {"narm": 14, "nbag": 14, "heads": 18}, "palette": "left", "dist": true},
+  {"name": "narm", "mask": "masks/n_arm.png", "k": 24, "eps": 0.3, "min_area": 0.6, "merge": 8, "palette": "left"},
+  {"name": "nbag", "mask": "masks/n_bag.png", "k": 24, "eps": 0.3, "min_area": 0.6, "merge": 8, "palette": "left", "dist": true},
+  {"name": "ylegf", "mask": "masks/centre_legF.png", "k": 16, "eps": 0.3, "min_area": 2.5, "merge": 14, "under": {"centre": 46}, "palette": "centre"},
+  {"name": "centre", "mask": "masks/y_body.png", "k": 16, "eps": 0.3, "min_area": 2.5, "merge": 14, "under": {"heads": 18}, "palette": "centre"},
+  {"name": "mlegf", "mask": "masks/meg_legF.png", "k": 18, "eps": 0.3, "min_area": 0.6, "merge": 8, "under": {"right": 46}, "palette": "right"},
+  {"name": "mhead", "mask": "masks/m_head.png", "k": 14, "eps": 0.15, "min_area": 0.15, "merge": 9, "under": {"right": 26}},
+  {"name": "right", "mask": "masks/m_body.png", "k": 18, "eps": 0.3, "min_area": 0.6, "merge": 8, "palette": "right"},
+  {"name": "heads", "mask": "masks/ny_heads.png", "k": 16, "eps": 0.15, "min_area": 0.15, "merge": 9}
+ ]}
