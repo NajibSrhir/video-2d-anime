@@ -21,7 +21,13 @@ for (let i = 1; i < args.length; i++) {
   else if (args[i] === '--fps') opt.fps = +args[++i];
 }
 const FFMPEG = process.env.FFMPEG || 'ffmpeg';
-const CHROME = process.env.CHROME || ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser', 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe'].find(p => fs.existsSync(p)) || 'google-chrome';
+const CHROME = process.env.CHROME || [
+  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/Applications/Chromium.app/Contents/MacOS/Chromium',
+  '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
+  '/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser', '/snap/bin/chromium',
+  ...['PROGRAMFILES', 'PROGRAMFILES(X86)', 'LOCALAPPDATA'].flatMap(k => process.env[k] ? [
+    process.env[k] + '\\Google\\Chrome\\Application\\chrome.exe', process.env[k] + '\\Microsoft\\Edge\\Application\\msedge.exe'] : []),
+].find(p => fs.existsSync(p)) || 'google-chrome';
 const LOCK = path.join(os.tmpdir(), 'video-2d-anime-gpu.lock');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 async function lock() {

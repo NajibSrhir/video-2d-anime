@@ -41,15 +41,36 @@ Read the reference that matches the step you are on; do not load them all up fro
 Python 3 with `opencv-python`, `numpy`, `scipy`, `pillow`; Node 22+ (uses the built-in WebSocket); Google Chrome
 (`CHROME=/path` if it is somewhere unusual); `ffmpeg` on PATH (or `FFMPEG=/path`). A GPU that runs WebGL2.
 
+Runs on macOS, Windows and Linux. Commands below are written `python3 ...`; on Windows use `python ...` or
+`py -3 ...`, and write paths the way that system does. Microsoft Edge or Chromium work in place of Chrome.
+`scripts/check_setup.py` prints the right install command for the machine it runs on.
+
 ## 0. Setup check (first use on a new machine)
 
 Run `python3 <this skill>/scripts/check_setup.py`. For each MISSING line, run its fix with the user's yes, then
 run the check again until READY. Pictures need one route, chosen by the user and explained in plain words:
 - **ChatGPT subscription** (no extra cost): install Codex CLI, the user signs in with ChatGPT themselves.
-- **API key** (OpenAI images or Nano Banana, billed per image): the user puts the key in their shell profile;
-  never ask them to paste it in the chat or write it in a file.
+- **API key** (OpenAI images or Nano Banana, billed per image): the user runs
+  `python3 <this skill>/scripts/keys.py set OPENAI_API_KEY` themselves. A hidden box asks for the key and stores
+  it in the system keychain (macOS Keychain; `keyring` elsewhere). Never ask them to paste it in the chat, never
+  write it in a file or a shell profile. Run a generator with `python3 <this skill>/scripts/keys.py run -- <command>`:
+  the key reaches that command only and is never printed.
 - **Their own images**: no generator needed.
 Never type a password or a key for the user.
+
+**Model and effort (the user chooses, once, before the plan).** Show them this table and let them pick; it is their
+money and their time. Measured on one 3-second, two-character shot (72 frames, 1080p), same pictures, same brief,
+scored by a blind critic on the first render, API price of a large model:
+
+| reasoning effort | time for one shot | cost of one shot | first-render score |
+|---|---|---|---|
+| medium | 25 min | $8.09 | 4/10 |
+| high | 42 min | $12.64 | 4/10 |
+| xhigh | 64 min | $21.66 | 3/10 |
+
+More effort did not buy a better shot. Recommend medium and spend the difference on more shots or on one more
+picture per pose (see `references/rig.md`, "Motion that holds as drawing"). On a subscription the cost is quota,
+not dollars: say so. Write the choice at the top of `shots/PLAN.md`.
 
 ## 1. Brief (one round of questions at most)
 
@@ -61,7 +82,8 @@ Find out only what you cannot decide yourself:
 - **Remake or original.** For a remake, the old film's shot list and timing are the plan.
 ## 1 bis. Story gate (the user approves before any picture)
 
-- [video-2d-anime-controle] Le résultat n'est jamais aléatoire : l'utilisateur le contrôle par les trois validations ci-dessous, chacune bloquante jusqu'à son accord (08/12/2026)
+The result is never random: the user controls it through the three approvals below, each one blocking until
+they agree.
 1. **Story.** Propose two or three story ideas in two lines each; the user picks one or gives their own.
 2. **Chain of links.** Write the chosen story as a numbered chain, one link per beat (what happens, who acts,
    rough length), so the red thread reads at a glance. The user annotates links; rewrite until they approve.

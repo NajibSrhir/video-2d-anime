@@ -10,7 +10,13 @@ const LOCK = path.join(os.tmpdir(), 'video-2d-anime-gpu.lock');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 for (let k = 0; ; k++) { try { fs.mkdirSync(LOCK); fs.writeFileSync(path.join(LOCK, 'pid'), String(process.pid)); break; } catch { if (k > 600) throw new Error('lock'); try { const pid = +fs.readFileSync(path.join(LOCK, 'pid'), 'utf8'); try { process.kill(pid, 0); } catch { fs.rmSync(LOCK, { recursive: true, force: true }); } } catch {} await sleep(1000); } }
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'video-2d-anime-film-'));
-const CHROME = process.env.CHROME || ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find(p => fs.existsSync(p)) || 'google-chrome';
+const CHROME = process.env.CHROME || [
+  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/Applications/Chromium.app/Contents/MacOS/Chromium',
+  '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
+  '/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser', '/snap/bin/chromium',
+  ...['PROGRAMFILES', 'PROGRAMFILES(X86)', 'LOCALAPPDATA'].flatMap(k => process.env[k] ? [
+    process.env[k] + '\\Google\\Chrome\\Application\\chrome.exe', process.env[k] + '\\Microsoft\\Edge\\Application\\msedge.exe'] : []),
+].find(p => fs.existsSync(p)) || 'google-chrome';
 const chrome = spawn(CHROME, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${tmp}`, ...(process.platform === 'darwin' ? ['--use-angle=metal'] : []), '--enable-gpu', '--ignore-gpu-blocklist', '--hide-scrollbars', '--no-first-run', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
 const done = code => { try { chrome.kill('SIGKILL'); } catch {} try { fs.rmSync(tmp, { recursive: true, force: true }); } catch {} try { fs.rmSync(LOCK, { recursive: true, force: true }); } catch {} process.exit(code); };
 setTimeout(() => { console.error('timeout'); done(2); }, 20 * 60e3);

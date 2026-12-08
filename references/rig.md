@@ -151,3 +151,28 @@ what you built.
 Deliverable: `shots/<id>/frames/` at 30 fps (90 frames for a 72-frame shot, 45 for 36, 135 for 108, 180 for 144),
 `shots/<id>/<id>.mp4`, `RIG.md`, rendered with `node engine/render.mjs shots/<id>` (multi-cut shots: render each
 part, then `python3 engine/join.py shots/<id> p1 p2 ...`).
+
+## Motion that holds as drawing (any action, any story)
+
+The story decides WHAT moves; these rules only say how to tell that a move is drawn and not slid. They come from
+four blind reviews of the same shot (scores 4, 4, 3, 4 out of 10) whose remarks were the same every time.
+
+- **A move is never one pose carried across the frame.** Any action longer than about 8 frames shows at least
+  three silhouettes that differ at a glance (fill the figure black: if the three shapes overlap, it is one pose).
+- **Amplitude is judged on screen, not in degrees.** A joint that turns 40 degrees inside a traced sleeve can be
+  invisible. A preparation, a reach, a turn or a settle must move the body's mass by about 8% of the figure's
+  height or more, or the eye reads a hold.
+- **When the art cannot reach the pose, add a picture, do not bend further.** Bending a traced part past what it
+  contains tears it (bands across cloth, skin patches, hair that changes shape). Ask for one more key picture for
+  that pose (same cast sheet, same framing) and cut or in-between to it over 2 to 3 frames. A written acting
+  plan alone did not raise the score (measured); the extra picture is the next thing to try, not yet measured.
+- **Fast motion is an opaque drawing.** A smear is one stretched, inked shape held 1 to 2 frames. Transparent
+  copies of a limb read as a cross-fade, never as speed.
+- **No dead holds.** In any held pose, something with weight changes every 8 to 10 frames and something else
+  answers it a few frames later (another character, cloth, hair, the ground).
+- **Frame the whole action.** A full-body action is framed wide enough for the whole body and what it stands on;
+  push in only on the accent.
+- **The drawing survives a freeze.** Stop on any frame at full size: no band, no pasted patch, no torn edge, no
+  ghost. These cost more points than weak acting.
+- **Proof comes from fresh eyes.** "Seen at frames X to Y" is only true when someone who did not write the shader
+  sees it in consecutive full-size frames. The author's own check passed moves the critic could not see.

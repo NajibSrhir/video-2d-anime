@@ -93,3 +93,9 @@ Skip the fix pass when the critic says PASS.
 - Changing plan mid-run: edit the script for stages not yet started; let running agents finish.
 - After the last fix: `python3 engine/all.py status`, then cut. Review the whole film yourself on one sheet (two
   frames per shot) for broken shots before sending.
+
+## Measured cost by reasoning effort (one shot, second bench)
+
+One 72-frame, two-character shot, same pictures and brief, large model: medium 25 min and $8.09, high 42 min and
+$12.64, xhigh 64 min and $21.66; blind first-render scores 4, 4 and 3 out of 10. Effort is not the lever: pictures
+per pose and the rules in `rig.md` ("Motion that holds as drawing") are. Default the fan-out to medium.

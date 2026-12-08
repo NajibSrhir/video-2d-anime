@@ -7,6 +7,9 @@ import subprocess, sys, pathlib, shutil, os
 import cv2, numpy as np
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import cfg
+def _link(src, dst):
+    try: os.symlink(src, dst)
+    except (OSError, NotImplementedError, AttributeError): shutil.copyfile(src, dst)   # Windows without symlink rights
 F = cfg.film(); root = cfg.ROOT; FF = cfg.ffmpeg(); FPS = F['fps']
 name = sys.argv[sys.argv.index('--name') + 1] if '--name' in sys.argv else F['name']
 dist = root / 'dist'; seq = dist / '_seq'
@@ -23,11 +26,11 @@ for s in F['shots']:
     s['seq0'] = pos
     for i in range(n):
         dst = seq / f'{pos + i:05d}.jpg'
-        if fr: os.symlink(fr[i], dst)
+        if fr: _link(fr[i], dst)
         else:
             if black is None:
                 black = dist / '_black.jpg'; h, w = size or (1080, 1920); cv2.imwrite(str(black), np.zeros((h, w, 3), np.uint8))
-            os.symlink(black, dst)
+            _link(black, dst)
     pos += n
 c = F.get('credit')
 if c:

@@ -14,6 +14,9 @@ and ONE self-contained HTML that plays the whole film with no image or video fil
 
 Any agent that reads `SKILL.md` folders can use it; with other tools, point the agent at `SKILL.md`.
 Needs: Python 3 (`pip install opencv-python numpy scipy pillow`), Node 22+, Google Chrome, ffmpeg.
+Works on macOS, Windows and Linux (on Windows type `python` or `py -3` where this page says `python3`;
+Edge or Chromium work in place of Chrome). Run `python3 scripts/check_setup.py` first: it lists what is missing
+and the install command for your system.
 
 ## Use
 

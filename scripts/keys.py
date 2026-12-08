@@ -6,7 +6,8 @@
   python3 keys.py run -- <command ...>    run a command with every stored key in its environment
   python3 keys.py delete OPENAI_API_KEY   remove it
 
-macOS: Keychain (`security`). Linux and Windows: the `keyring` Python package (pip install keyring).
+macOS: Keychain (`security`, built in). Windows: Credential Manager, Linux: Secret Service, both through the
+`keyring` Python package (pip install keyring). With no terminal, a small window asks for the key on any system.
 The key is typed by the user only. An agent never types it, reads it aloud or writes it anywhere.
 """
 import getpass, os, platform, re, subprocess, sys
@@ -23,7 +24,7 @@ def _keyring():
         import keyring
         return keyring
     except ImportError:
-        sys.exit('No keychain available: run "pip install keyring", then try again.')
+        sys.exit(f'No keychain library: run "{sys.executable} -m pip install keyring", then try again.')
 
 
 def get(name):
@@ -42,11 +43,22 @@ def get(name):
 
 
 def _ask(name):
-    """Hidden entry: a system dialog on macOS when there is no terminal, else a hidden terminal prompt."""
-    if not sys.stdin.isatty() and not MAC:
-        sys.exit('Run this command yourself in a terminal: the key must be typed by you, hidden.')
+    """Hidden entry: a hidden terminal prompt, else a system dialog (macOS), else a small window (any system)."""
     if sys.stdin.isatty():
         return getpass.getpass(f'{name} (hidden, nothing will show): ').strip()
+    if not MAC:
+        try:
+            import tkinter
+            from tkinter import simpledialog
+            root = tkinter.Tk(); root.withdraw(); root.attributes('-topmost', True)
+            v = simpledialog.askstring('video-2d-anime', f'Paste your {name}. It is stored in your system keychain only.',
+                                       show='*', parent=root)
+            root.destroy()
+        except Exception:
+            sys.exit('No window available: run this command yourself in a terminal, the key is typed hidden.')
+        if not v:
+            sys.exit('Cancelled: nothing stored.')
+        return v.strip()
     script = (f'display dialog "Paste your {name}. It is stored in your Mac keychain only." '
               'default answer "" with hidden answer with title "video-2d-anime" buttons {"Cancel", "Store"} '
               'default button "Store"\nreturn text returned of result')
